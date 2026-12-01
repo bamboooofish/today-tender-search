@@ -1377,9 +1377,7 @@
             '已完成 ' + completed + ' / ' + items.length + ' 件';
         }
       }
-      await Promise.all(
-        Array.from({ length: Math.min(3, items.length) }, worker),
-      );
+      await worker();
     } catch (error) {
       const message =
         error && error.name === 'AbortError'
