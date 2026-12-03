@@ -1049,7 +1049,7 @@
         fail(new Error('無法連線到，請確認部署網址和存取權限'));
       timeoutId = window.setTimeout(
         () => fail(new Error('回應逾時，請稍後再試')),
-        30000,
+        240000,
       );
       script.src = endpoint.toString();
       document.head.append(script);
@@ -1246,12 +1246,16 @@
     const entries = [];
     flatten(detail, '', entries);
     const briefTitle = getApiTitle(apiRecord);
+    const performanceLocation = pickField(entries, ['履約地點']);
+    const agencyAddress = pickField(entries, ['機關地址']);
     return {
       agency:
         pickField(entries, ['機關名稱']) ||
         normalize(apiRecord.unit_name) ||
         normalize(item.agency),
       unit: pickField(entries, ['單位名稱', '單位']) || '未提供',
+      location: performanceLocation || agencyAddress || '',
+      locationLabel: performanceLocation ? '履約地點' : agencyAddress ? '機關地址' : '',
       title:
         pickField(entries, ['標案名稱']) || briefTitle || normalize(item.title),
       number: normalize(apiRecord.job_number) || normalize(item.id),
@@ -1274,6 +1278,7 @@
     return [
       fields.agency,
       fields.unit,
+      fields.location ? fields.locationLabel + '：' + fields.location : '',
       fields.category,
       fields.budget,
       fields.deadline,
@@ -1349,6 +1354,7 @@
               card.heading.textContent,
               fields.agency,
               fields.unit,
+              fields.location ? fields.locationLabel + '：' + fields.location : '',
               fields.category,
               fields.budget,
               fields.deadline,
