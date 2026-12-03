@@ -5,6 +5,7 @@
   const APPS_SCRIPT_URL =
     'https://script.google.com/macros/s/AKfycbz7lV7tuMMZNmATiEnY5RCfD3Tl6z0ePGUWmkNZTSQhqvoYSlk2EzM1hFaFJ6crPaHV/exec';
   const MAX_SELECTIONS = 5;
+  const DETAIL_CACHE_STORAGE_KEY = 'tender_detail_cache_v1';
   const GROUP_STORAGE_KEY = 'tender_filter_groups_v2';
   const ALLOWED_ANNOUNCEMENT_TYPES = new Set([
     '公開招標公告',
@@ -41,6 +42,7 @@
     activeResultId: 'all',
     selected: new Map(),
     detailTexts: [],
+    detailEntries: new Map(),
     detailsLoading: false,
     loadError: '',
   };
@@ -136,6 +138,68 @@
     ]
       .map(normalize)
       .join('|');
+  }
+
+  function saveTodayDetailCache(removeWhenEmpty = false) {
+    const today = todayInTaipei();
+    if (state.date > today || state.dateTo < today) return;
+    const entries = Array.from(state.detailEntries.entries())
+      .filter(
+        ([, entry]) =>
+          (entry.status === 'success' || entry.status === 'error') &&
+          normalizeDate(entry.item.date) === today,
+      )
+      .map(([key, entry]) => ({
+        key,
+        item: entry.item,
+        status: entry.status,
+        fields: entry.fields,
+        selected: state.selected.has(key),
+      }));
+    try {
+      if (!entries.length) {
+        if (removeWhenEmpty) localStorage.removeItem(DETAIL_CACHE_STORAGE_KEY);
+        return;
+      }
+      localStorage.setItem(
+        DETAIL_CACHE_STORAGE_KEY,
+        JSON.stringify({ date: today, entries }),
+      );
+    } catch (_) {}
+  }
+
+  function restoreTodayDetailCache() {
+    const today = todayInTaipei();
+    if (state.date > today || state.dateTo < today) return;
+    try {
+      const raw = localStorage.getItem(DETAIL_CACHE_STORAGE_KEY);
+      if (!raw) return;
+      const cache = JSON.parse(raw);
+      if (!cache || cache.date !== today) {
+        localStorage.removeItem(DETAIL_CACHE_STORAGE_KEY);
+        return;
+      }
+      (Array.isArray(cache.entries) ? cache.entries : []).forEach((saved) => {
+        if (!saved || !saved.item) return;
+        if (saved.status !== 'success' && saved.status !== 'error') return;
+        if (saved.status === 'success' && !saved.fields) return;
+        const key = itemKey(saved.item);
+        state.detailEntries.set(key, {
+          item: saved.item,
+          status: saved.status,
+          fields: saved.fields || null,
+        });
+        if (saved.selected !== false && state.selected.size < MAX_SELECTIONS) {
+          state.selected.set(key, saved.item);
+        }
+      });
+      updateDetailTexts();
+      renderDetailResults();
+      if (state.detailEntries.size) {
+        byId('detailsStatus').textContent = '\u5df2\u8f09\u5165\u4eca\u65e5\u5df2\u67e5\u8a62\u7684\u6a19\u6848\u8cc7\u6599';
+      }
+      render();
+    } catch (_) {}
   }
 
   function validOfficialUrl(url) {
@@ -639,6 +703,7 @@
   function setDataset(payload) {
     state.selected.clear();
     state.detailTexts = [];
+    state.detailEntries.clear();
     state.date = normalizeDate(payload.from || payload.date, todayInTaipei());
     state.dateTo = normalizeDate(payload.to || payload.date, state.date);
     state.loadError = payload.message || '';
@@ -663,6 +728,7 @@
     byId('detailsStatus').textContent = '請先選擇標案';
     byId('fetchDetails').disabled = true;
     applyFilters();
+    restoreTodayDetailCache();
   }
 
   async function loadArchive() {
@@ -690,6 +756,7 @@
     state.items = [];
     state.selected.clear();
     state.detailTexts = [];
+    state.detailEntries.clear();
     byId('detailResults').replaceChildren();
     byId('copyDetails').disabled = true;
     byId('detailsStatus').textContent = '請先選擇標案';
@@ -827,6 +894,7 @@
     } else if (state.selected.size < MAX_SELECTIONS) {
       state.selected.set(key, item);
     }
+    if (state.detailEntries.size) saveTodayDetailCache();
     render();
   }
 
@@ -847,8 +915,7 @@
       ' / ' +
       MAX_SELECTIONS +
       ' 件';
-    byId('fetchDetails').disabled =
-      state.selected.size === 0 || state.detailsLoading;
+    updateDetailActions();
     byId('downloadExcel').disabled = rows.length === 0;
     byId('emptyList').hidden = rows.length > 0;
     byId('emptyList').classList.toggle('is-loading', state.dateLoading);
@@ -932,10 +999,11 @@
     state.appliedGroups = state.groups.map(copyGroup);
     state.activeResultId = 'all';
     state.selected.clear();
-    byId('detailResults').replaceChildren();
-    state.detailTexts = [];
-    byId('copyDetails').disabled = true;
-    byId('detailsStatus').textContent = '請先選擇標案';
+    if (state.detailEntries.size) saveTodayDetailCache();
+    updateDetailTexts();
+    byId('detailsStatus').textContent = state.detailEntries.size
+      ? '\u5df2\u67e5\u8a62\u6a19\u6848\u8cc7\u6599\u4fdd\u7559'
+      : '請先選擇標案';
     render();
   }
 
@@ -993,9 +1061,6 @@
     renderGroupEditor();
     state.activeResultId = 'all';
     state.selected.clear();
-    state.detailTexts = [];
-    byId('detailResults').replaceChildren();
-    byId('copyDetails').disabled = true;
     byId('detailsStatus').textContent = '';
     applyFilters();
   }
@@ -1255,7 +1320,7 @@
         normalize(item.agency),
       unit: pickField(entries, ['單位名稱', '單位']) || '未提供',
       location: performanceLocation || agencyAddress || '',
-      locationLabel: performanceLocation ? '履約地點' : agencyAddress ? '機關地址' : '',
+      locationIsAgencyAddress: !performanceLocation && Boolean(agencyAddress),
       title:
         pickField(entries, ['標案名稱']) || briefTitle || normalize(item.title),
       number: normalize(apiRecord.job_number) || normalize(item.id),
@@ -1274,43 +1339,132 @@
     };
   }
 
+  function detailLocationText(fields) {
+    if (!fields.location) return '';
+    return fields.location + (fields.locationIsAgencyAddress ? ' (機關地址)' : '');
+  }
+
   function formatDetails(fields) {
     return [
       fields.agency,
       fields.unit,
-      fields.location ? fields.locationLabel + '：' + fields.location : '',
+      detailLocationText(fields),
       fields.category,
       fields.budget,
       fields.deadline,
       fields.method,
       fields.awardMethod,
     ]
-      .filter((value) => value && value !== '未提供')
+      .filter((value) => value && value !== '尚未提供')
       .join('\n');
   }
 
-  function createDetailCard(item, index) {
-    const card = document.createElement('article');
-    card.className = 'detail-card';
-    const heading = document.createElement('h3');
-    heading.textContent =
-      index + 1 + '. ' + normalize(item.title) + '｜' + normalize(item.id);
-    const status = document.createElement('p');
-    status.className = 'muted detail-status';
-    status.textContent = '等待查詢…';
-    const pre = document.createElement('pre');
-    const urlLink = document.createElement('a');
-    urlLink.className = 'detail-url';
-    urlLink.target = '_blank';
-    urlLink.rel = 'noopener noreferrer';
-    urlLink.hidden = true;
-    card.append(heading, status, pre, urlLink);
-    byId('detailResults').append(card);
-    return { heading, status, pre, urlLink };
+  function updateDetailTexts() {
+    state.detailTexts = Array.from(state.detailEntries.values())
+      .filter((entry) => entry.status === 'success' && entry.fields)
+      .map((entry, index) => {
+        const item = entry.item;
+        const fields = entry.fields;
+        return [
+          index + 1 + '. ' + normalize(item.title) + '｜' + normalize(item.id),
+          fields.agency,
+          fields.unit,
+          detailLocationText(fields),
+          fields.category,
+          fields.budget,
+          fields.deadline,
+          fields.method,
+          fields.awardMethod,
+          fields.url,
+        ]
+          .filter((value) => value && value !== '尚未提供')
+          .join('\n');
+      });
+    byId('copyDetails').disabled = state.detailTexts.length === 0;
+  }
+
+  function updateDetailActions() {
+    const pendingCount = Array.from(state.selected.keys()).filter((key) =>
+      !state.detailEntries.has(key),
+    ).length;
+    const failedCount = Array.from(state.selected.keys()).filter(
+      (key) => state.detailEntries.get(key)?.status === 'error',
+    ).length;
+    byId('fetchDetails').disabled =
+      state.detailsLoading || pendingCount === 0;
+    const retryButton = byId('retryFailedDetails');
+    retryButton.hidden = failedCount === 0;
+    retryButton.disabled = state.detailsLoading || failedCount === 0;
+  }
+
+  function renderDetailResults() {
+    const host = byId('detailResults');
+    host.replaceChildren();
+    Array.from(state.detailEntries.entries()).forEach(([key, entry], index) => {
+      const card = document.createElement('article');
+      card.className = 'detail-card';
+
+      const headingRow = document.createElement('div');
+      headingRow.className = 'detail-card-heading';
+      const heading = document.createElement('h3');
+      heading.textContent =
+        index + 1 + '. ' + normalize(entry.item.title) + '｜' + normalize(entry.item.id);
+      const removeButton = document.createElement('button');
+      removeButton.type = 'button';
+      removeButton.className = 'detail-remove';
+      removeButton.textContent = '×';
+      removeButton.setAttribute(
+        'aria-label',
+        '移除此標案：' + normalize(entry.item.title),
+      );
+      removeButton.title = '移除此標案';
+      removeButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        removeDetailResult(key);
+      });
+      headingRow.append(heading, removeButton);
+
+      const status = document.createElement('p');
+      status.className = 'muted detail-status';
+      const pre = document.createElement('pre');
+      const urlLink = document.createElement('a');
+      urlLink.className = 'detail-url';
+      urlLink.target = '_blank';
+      urlLink.rel = 'noopener noreferrer';
+
+      if (entry.status === 'loading') {
+        status.textContent = '正在查詢…';
+      } else if (entry.status === 'error') {
+        status.textContent = '此標案詳細資料暫時無法載入，請稍後再試';
+        status.classList.add('status-error');
+        pre.textContent = normalize(entry.item.agency);
+      } else {
+        status.hidden = true;
+        pre.textContent = formatDetails(entry.fields);
+        urlLink.href = entry.fields.url || officialUrl(entry.item);
+        urlLink.textContent = urlLink.href;
+        urlLink.hidden = !urlLink.href;
+      }
+      card.append(headingRow, status, pre, urlLink);
+      host.append(card);
+    });
+    updateDetailTexts();
+  }
+
+  function removeDetailResult(key) {
+    const removed = state.detailEntries.get(key);
+    state.selected.delete(key);
+    state.detailEntries.delete(key);
+    saveTodayDetailCache(
+      removed && normalizeDate(removed.item.date) === todayInTaipei(),
+    );
+    renderDetailResults();
+    render();
+    if (!state.detailEntries.size) byId('detailsStatus').textContent = '請先選擇標案';
   }
 
   async function loadDetailsFor(item, apiRecord) {
-    if (!apiRecord.unit_id) throw new Error('沒有此案的機關代碼');
+    if (!apiRecord.unit_id) throw new Error('缺少標案單位代碼');
     const payload = await requestApi('tender', {
       unit_id: apiRecord.unit_id,
       job_number: apiRecord.job_number || item.id,
@@ -1319,91 +1473,66 @@
     return announcementFields(announcement, apiRecord, item);
   }
 
-  async function queryDetails() {
-    const items = Array.from(state.selected.values());
+  async function queryDetails(failedOnly = false) {
+    if (state.detailsLoading) return;
+    const items = Array.from(state.selected.entries()).filter(([key]) => {
+      const entry = state.detailEntries.get(key);
+      return failedOnly ? entry?.status === 'error' : !entry;
+    });
     if (!items.length) return;
+
     state.detailsLoading = true;
     setDateControlsDisabled(true);
+    items.forEach(([key, item]) => {
+      state.detailEntries.set(key, { item, status: 'loading' });
+    });
+    renderDetailResults();
     render();
-    state.detailTexts = new Array(items.length);
-    byId('detailResults').replaceChildren();
-    byId('copyDetails').disabled = true;
-    byId('fetchDetails').disabled = true;
     byId('detailsStatus').textContent = '正在查詢 ' + items.length + ' 件標案…';
     byId('detailsPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const cards = items.map(createDetailCard);
 
+    let completed = 0;
     try {
-      let cursor = 0;
-      let completed = 0;
-      async function worker() {
-        while (cursor < items.length) {
-          const index = cursor;
-          cursor += 1;
-          const item = items[index];
-          const card = cards[index];
-          try {
-            const apiRecord = await findApiRecord(item);
-            if (!apiRecord)
-              throw new Error(
-                '找不到相符的標案資料，請核對案號、機關及標案名稱',
-              );
-            const fields = await loadDetailsFor(item, apiRecord);
-            const text = formatDetails(fields);
-            state.detailTexts[index] = [
-              card.heading.textContent,
-              fields.agency,
-              fields.unit,
-              fields.location ? fields.locationLabel + '：' + fields.location : '',
-              fields.category,
-              fields.budget,
-              fields.deadline,
-              fields.method,
-              fields.awardMethod,
-              fields.url,
-            ]
-              .filter((value) => value && value !== '未提供')
-              .join('\n');
-            card.status.hidden = true;
-            card.pre.textContent = text;
-            card.urlLink.href = fields.url;
-            card.urlLink.textContent = fields.url;
-            card.urlLink.hidden = !fields.url;
-          } catch (error) {
-            const message =
-              error && error.name === 'AbortError'
-                ? '查詢逾時，請稍後再試'
-                : '此標案詳細資料暫時無法載入，請稍後再試';
-            card.status.textContent = message;
-            card.status.classList.add('status-error');
-            card.pre.textContent = normalize(item.agency);
+      for (const [key, item] of items) {
+        const entry = state.detailEntries.get(key);
+        if (!entry || !state.selected.has(key)) continue;
+        try {
+          const apiRecord = await findApiRecord(item);
+          if (!apiRecord) {
+            throw new Error('找不到此標案的公告資料');
           }
-          completed += 1;
-          byId('detailsStatus').textContent =
-            '已完成 ' + completed + ' / ' + items.length + ' 件';
+          const fields = await loadDetailsFor(item, apiRecord);
+          if (state.detailEntries.get(key) !== entry) continue;
+          entry.status = 'success';
+          entry.fields = fields;
+          saveTodayDetailCache();
+        } catch (_) {
+          if (state.detailEntries.get(key) === entry) {
+            entry.status = 'error';
+            saveTodayDetailCache();
+          }
         }
+        completed += 1;
+        byId('detailsStatus').textContent =
+          '已處理 ' + completed + ' / ' + items.length + ' 件';
+        renderDetailResults();
+        render();
       }
-      await worker();
-    } catch (error) {
-      const message =
-        error && error.name === 'AbortError'
-          ? '查詢逾時，請稍後再試'
-          : '標案詳細資料暫時無法載入，請稍後再試';
-      cards.forEach((card) => {
-        card.status.textContent = message;
-        card.status.classList.add('status-error');
-      });
-      byId('detailsStatus').textContent = message;
     } finally {
-      state.detailTexts = state.detailTexts.filter(Boolean);
       state.detailsLoading = false;
       setDateControlsDisabled(false);
-      byId('copyDetails').disabled = state.detailTexts.length === 0;
-      byId('fetchDetails').disabled = state.selected.size === 0;
+      const successCount = items.filter(
+        ([key]) => state.detailEntries.get(key)?.status === 'success',
+      ).length;
+      const failedCount = items.filter(
+        ([key]) => state.detailEntries.get(key)?.status === 'error',
+      ).length;
+      byId('detailsStatus').textContent =
+        '查詢完成：成功 ' + successCount + ' 件，失敗 ' + failedCount + ' 件。';
+      renderDetailResults();
       render();
     }
   }
-
   async function copyDetails() {
     if (!state.detailTexts.length) return;
     const text = state.detailTexts
@@ -1521,9 +1650,11 @@
   byId('clearSelection').addEventListener('click', () => {
     if (state.detailsLoading) return;
     state.selected.clear();
+    if (state.detailEntries.size) saveTodayDetailCache();
     render();
   });
   byId('fetchDetails').addEventListener('click', queryDetails);
+  byId('retryFailedDetails').addEventListener('click', () => queryDetails(true));
   byId('copyDetails').addEventListener('click', copyDetails);
   byId('downloadExcel').addEventListener('click', downloadExcel);
 
