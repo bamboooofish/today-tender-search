@@ -745,6 +745,7 @@ mark.include-keyword-highlight {
   color: #526277;
   background: transparent;
   cursor: pointer;
+  opacity: 0.55;
   font: inherit;
   font-size: 22px;
   line-height: 1;
@@ -752,6 +753,7 @@ mark.include-keyword-highlight {
 .detail-remove:hover {
   color: #b42318;
   background: #feeceb;
+  opacity: 1;
 }
 .detail-card .detail-status,
 .detail-card pre,

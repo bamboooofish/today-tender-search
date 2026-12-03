@@ -1385,11 +1385,19 @@
 
   function updateDetailActions() {
     const selectedCount = state.selected.size;
+    const pendingCount = Array.from(state.selected.keys()).filter(
+      (key) => !state.detailEntries.has(key),
+    ).length;
+    const hasPriorDetails = state.detailEntries.size > 0;
+    const showNewButton = hasPriorDetails && pendingCount > 0;
     const failedCount = Array.from(state.selected.keys()).filter(
       (key) => state.detailEntries.get(key)?.status === 'error',
     ).length;
     byId('fetchDetails').disabled =
-      state.detailsLoading || selectedCount === 0;
+      state.detailsLoading || selectedCount === 0 || showNewButton;
+    const newButton = byId('queryNewDetails');
+    newButton.hidden = !showNewButton;
+    newButton.disabled = state.detailsLoading || pendingCount === 0;
     const retryButton = byId('retryFailedDetails');
     retryButton.hidden = failedCount === 0;
     retryButton.disabled = state.detailsLoading || failedCount === 0;
@@ -1672,6 +1680,7 @@
     render();
   });
   byId('fetchDetails').addEventListener('click', () => queryDetails(false));
+  byId('queryNewDetails').addEventListener('click', () => queryDetails(false));
   byId('retryFailedDetails').addEventListener('click', () => queryDetails(true));
   byId('copyDetails').addEventListener('click', copyDetails);
   byId('downloadExcel').addEventListener('click', downloadExcel);
