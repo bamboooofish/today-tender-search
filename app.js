@@ -1384,14 +1384,12 @@
   }
 
   function updateDetailActions() {
-    const pendingCount = Array.from(state.selected.keys()).filter((key) =>
-      !state.detailEntries.has(key),
-    ).length;
+    const selectedCount = state.selected.size;
     const failedCount = Array.from(state.selected.keys()).filter(
       (key) => state.detailEntries.get(key)?.status === 'error',
     ).length;
     byId('fetchDetails').disabled =
-      state.detailsLoading || pendingCount === 0;
+      state.detailsLoading || selectedCount === 0;
     const retryButton = byId('retryFailedDetails');
     retryButton.hidden = failedCount === 0;
     retryButton.disabled = state.detailsLoading || failedCount === 0;
@@ -1475,11 +1473,31 @@
 
   async function queryDetails(failedOnly = false) {
     if (state.detailsLoading) return;
+    const retryOnly = failedOnly === true;
     const items = Array.from(state.selected.entries()).filter(([key]) => {
       const entry = state.detailEntries.get(key);
-      return failedOnly ? entry?.status === 'error' : !entry;
+      return retryOnly ? entry?.status === 'error' : !entry;
     });
-    if (!items.length) return;
+    if (!items.length) {
+      if (!retryOnly && state.selected.size) {
+        const successCount = Array.from(state.selected.keys()).filter(
+          (key) => state.detailEntries.get(key)?.status === 'success',
+        ).length;
+        const failedCount = Array.from(state.selected.keys()).filter(
+          (key) => state.detailEntries.get(key)?.status === 'error',
+        ).length;
+        byId('detailsStatus').textContent = successCount
+          ? '所選標案已有查詢結果，已保留在下方。'
+          : failedCount
+            ? '所選案件查詢失敗，請按「重查失敗案件」。'
+            : '請先選擇標案';
+        byId('detailsPanel').scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }
+      return;
+    }
 
     state.detailsLoading = true;
     setDateControlsDisabled(true);
