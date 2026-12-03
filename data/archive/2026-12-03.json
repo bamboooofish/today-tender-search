@@ -1,6 +1,6 @@
 {
   "date": "2026-12-03",
-  "collected_at": "2026-12-03T12:11:15+08:00",
+  "collected_at": "2026-12-03T12:40:04+08:00",
   "status": "success",
   "items": [
     {
@@ -18628,18 +18628,6 @@
       "filename": "ttd-71409228"
     },
     {
-      "agency": "臺北市內湖區明湖國民小學",
-      "title": "116年度救生員勞務採購案",
-      "id": "11521",
-      "type": "公開取得報價單或企劃書公告",
-      "date": "2026-12-03",
-      "deadline": "",
-      "deadline_date": "",
-      "url": "",
-      "unit_id": "3.79.8.24",
-      "filename": "ttd-71409244"
-    },
-    {
       "agency": "基隆市中山區公所",
       "title": "居仁里停車場改善工程",
       "id": "1150010",
@@ -19538,18 +19526,6 @@
       "url": "",
       "unit_id": "3.9.31",
       "filename": "ttd-71409816"
-    },
-    {
-      "agency": "臺東縣東河鄉公所",
-      "title": "116年度台東縣東河鄉一般廢棄物轉運開口契約",
-      "id": "TH116c01",
-      "type": "公開取得報價單或企劃書公告",
-      "date": "2026-12-03",
-      "deadline": "",
-      "deadline_date": "",
-      "url": "",
-      "unit_id": "3.76.54.57",
-      "filename": "ttd-71409820"
     },
     {
       "agency": "臺南市永康區西勢國民小學",
@@ -21448,5 +21424,5 @@
       "filename": "ttd-71411078"
     }
   ],
-  "source": "https://pcc-api.openfun.app/api/listbydate?date=20261203"
+  "source": "https://script.google.com/macros/s/AKfycbz7lV7tuMMZNmATiEnY5RCfD3Tl6z0ePGUWmkNZTSQhqvoYSlk2EzM1hFaFJ6crPaHV/exec?action=listbydate"
 }
