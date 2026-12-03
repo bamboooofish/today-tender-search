@@ -1653,7 +1653,7 @@
     if (state.detailEntries.size) saveTodayDetailCache();
     render();
   });
-  byId('fetchDetails').addEventListener('click', queryDetails);
+  byId('fetchDetails').addEventListener('click', () => queryDetails(false));
   byId('retryFailedDetails').addEventListener('click', () => queryDetails(true));
   byId('copyDetails').addEventListener('click', copyDetails);
   byId('downloadExcel').addEventListener('click', downloadExcel);
