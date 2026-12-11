@@ -4,7 +4,6 @@
   // Set this to the deployed Apps Script Web App URL ending in /exec.
   const APPS_SCRIPT_URL =
     'https://script.google.com/macros/s/AKfycbz7lV7tuMMZNmATiEnY5RCfD3Tl6z0ePGUWmkNZTSQhqvoYSlk2EzM1hFaFJ6crPaHV/exec';
-  const MAX_SELECTIONS = 5;
   const DETAIL_CACHE_STORAGE_KEY = 'tender_detail_cache_v1';
   const GROUP_STORAGE_KEY = 'tender_filter_groups_v2';
   const ALLOWED_ANNOUNCEMENT_TYPES = new Set([
@@ -44,6 +43,7 @@
     detailTexts: [],
     detailEntries: new Map(),
     detailsLoading: false,
+    detailQueryAction: '',
     loadError: '',
   };
   let draggedGroupId = '';
@@ -61,6 +61,12 @@
       values[part.type] = part.value;
     });
     return values.year + '-' + values.month + '-' + values.day;
+  }
+
+  function isLocalHost() {
+    return ['127.0.0.1', 'localhost', '::1'].includes(
+      window.location.hostname,
+    );
   }
 
   function shiftDate(value, days) {
@@ -189,14 +195,14 @@
           status: saved.status,
           fields: saved.fields || null,
         });
-        if (saved.selected !== false && state.selected.size < MAX_SELECTIONS) {
+        if (saved.selected !== false) {
           state.selected.set(key, saved.item);
         }
       });
       updateDetailTexts();
       renderDetailResults();
       if (state.detailEntries.size) {
-        byId('detailsStatus').textContent = '\u5df2\u8f09\u5165\u4eca\u65e5\u5df2\u67e5\u8a62\u7684\u6a19\u6848\u8cc7\u6599';
+        updateDetailsStatusSummary();
       }
       render();
     } catch (_) {}
@@ -793,14 +799,22 @@
     }
   }
 
-  function setupDateControls() {
+  function setupDateControls(defaultDate = todayInTaipei()) {
     const today = todayInTaipei();
-    const oldest = shiftDate(today, -13);
+    const selectedDate = normalizeDate(defaultDate, today);
+    const oldest = shiftDate(selectedDate, -13);
     ['dateFrom', 'dateTo'].forEach((id) => {
       byId(id).min = oldest;
       byId(id).max = today;
-      byId(id).value = today;
+      byId(id).value = selectedDate;
     });
+    state.dateMode = isLocalHost() && selectedDate !== today ? 'custom' : 'today';
+    document.querySelectorAll('[data-date-mode]').forEach((button) => {
+      const active = button.dataset.dateMode === state.dateMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    byId('customDateRange').hidden = state.dateMode !== 'custom';
     document.querySelectorAll('[data-date-mode]').forEach((button) => {
       button.addEventListener('click', () => {
         state.dateMode = button.dataset.dateMode;
@@ -891,7 +905,7 @@
     const key = itemKey(item);
     if (state.selected.has(key)) {
       state.selected.delete(key);
-    } else if (state.selected.size < MAX_SELECTIONS) {
+    } else {
       state.selected.set(key, item);
     }
     if (state.detailEntries.size) saveTodayDetailCache();
@@ -912,8 +926,6 @@
       state.items.length.toLocaleString() +
       ' 件 · 已選 ' +
       state.selected.size +
-      ' / ' +
-      MAX_SELECTIONS +
       ' 件';
     updateDetailActions();
     byId('downloadExcel').disabled = rows.length === 0;
@@ -946,8 +958,6 @@
       checkbox.className = 'tender-checkbox';
       checkbox.setAttribute('aria-label', '選取 ' + normalize(item.title));
       checkbox.checked = state.selected.has(key);
-      checkbox.disabled =
-        !checkbox.checked && state.selected.size >= MAX_SELECTIONS;
       checkbox.addEventListener('click', (event) => event.stopPropagation());
       checkbox.addEventListener('change', () => toggleSelection(item));
       selectCell.append(checkbox);
@@ -1001,16 +1011,17 @@
     state.selected.clear();
     if (state.detailEntries.size) saveTodayDetailCache();
     updateDetailTexts();
-    byId('detailsStatus').textContent = state.detailEntries.size
-      ? '\u5df2\u67e5\u8a62\u6a19\u6848\u8cc7\u6599\u4fdd\u7559'
-      : '請先選擇標案';
+    updateDetailsStatusSummary();
     render();
   }
 
   function applySelectedDateAndFilters() {
     if (state.detailsLoading) return;
     const today = todayInTaipei();
-    const oldest = shiftDate(today, -13);
+    const rollingOldest = shiftDate(today, -13);
+    const customOldest = isLocalHost()
+      ? byId('dateFrom').min
+      : rollingOldest;
     let from;
     let to;
 
@@ -1018,7 +1029,7 @@
       from = today;
       to = today;
     } else if (state.dateMode === 'last14') {
-      from = oldest;
+      from = rollingOldest;
       to = today;
     } else {
       from = normalizeDate(byId('dateFrom').value);
@@ -1027,7 +1038,7 @@
         !from ||
         !to ||
         from > to ||
-        from < oldest ||
+        from < customOldest ||
         to > today ||
         Math.round(
           (Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) /
@@ -1383,24 +1394,64 @@
     byId('copyDetails').disabled = state.detailTexts.length === 0;
   }
 
+  function updateDetailsStatusSummary() {
+    const entries = Array.from(state.detailEntries.values()).filter(
+      (entry) => entry.status === 'success' || entry.status === 'error',
+    );
+    if (!entries.length) {
+      byId('detailsStatus').textContent = '請先選擇標案';
+      return;
+    }
+    const successCount = entries.filter(
+      (entry) => entry.status === 'success',
+    ).length;
+    byId('detailsStatus').textContent =
+      '成功 ' + successCount + ' / ' + entries.length + ' 件';
+  }
+
   function updateDetailActions() {
     const selectedCount = state.selected.size;
     const pendingCount = Array.from(state.selected.keys()).filter(
       (key) => !state.detailEntries.has(key),
     ).length;
     const hasPriorDetails = state.detailEntries.size > 0;
-    const showNewButton = hasPriorDetails && pendingCount > 0;
     const failedCount = Array.from(state.selected.keys()).filter(
       (key) => state.detailEntries.get(key)?.status === 'error',
     ).length;
-    byId('fetchDetails').disabled =
-      state.detailsLoading || selectedCount === 0 || showNewButton;
-    const newButton = byId('queryNewDetails');
-    newButton.hidden = !showNewButton;
-    newButton.disabled = state.detailsLoading || pendingCount === 0;
-    const retryButton = byId('retryFailedDetails');
-    retryButton.hidden = failedCount === 0;
-    retryButton.disabled = state.detailsLoading || failedCount === 0;
+    const allSelectedSucceeded =
+      selectedCount > 0 && pendingCount === 0 && failedCount === 0;
+    const queryButton = byId('fetchDetails');
+    let label = '查詢選擇標案';
+    let danger = false;
+    if (state.detailsLoading) {
+      if (state.detailQueryAction === 'pending') {
+        label = '查詢待查標案';
+        danger = true;
+      } else if (state.detailQueryAction === 'retry') {
+        label = '查詢失敗標案';
+        danger = true;
+      } else if (state.detailQueryAction === 'new') {
+        label = '查詢新增標案';
+        danger = true;
+      }
+    } else if (allSelectedSucceeded) {
+      label = '清除所有結果';
+    } else if (pendingCount > 0 && failedCount > 0) {
+      label = '查詢待查標案';
+      danger = true;
+    } else if (failedCount > 0) {
+      label = '查詢失敗標案';
+      danger = true;
+    } else if (hasPriorDetails && pendingCount > 0) {
+      label = '查詢新增標案';
+      danger = true;
+    }
+    queryButton.textContent = label;
+    queryButton.classList.toggle('button-danger', danger);
+    queryButton.disabled =
+      state.detailsLoading ||
+      selectedCount === 0 ||
+      (!allSelectedSucceeded && failedCount === 0 && pendingCount === 0);
   }
 
   function renderDetailResults() {
@@ -1460,13 +1511,14 @@
   function removeDetailResult(key) {
     const removed = state.detailEntries.get(key);
     state.selected.delete(key);
+    if (removed) state.selected.delete(itemKey(removed.item));
     state.detailEntries.delete(key);
     saveTodayDetailCache(
       removed && normalizeDate(removed.item.date) === todayInTaipei(),
     );
     renderDetailResults();
     render();
-    if (!state.detailEntries.size) byId('detailsStatus').textContent = '請先選擇標案';
+    updateDetailsStatusSummary();
   }
 
   async function loadDetailsFor(item, apiRecord) {
@@ -1479,34 +1531,54 @@
     return announcementFields(announcement, apiRecord, item);
   }
 
-  async function queryDetails(failedOnly = false) {
+  function clearAllDetails() {
     if (state.detailsLoading) return;
-    const retryOnly = failedOnly === true;
-    const items = Array.from(state.selected.entries()).filter(([key]) => {
-      const entry = state.detailEntries.get(key);
-      return retryOnly ? entry?.status === 'error' : !entry;
-    });
-    if (!items.length) {
-      if (!retryOnly && state.selected.size) {
-        const successCount = Array.from(state.selected.keys()).filter(
-          (key) => state.detailEntries.get(key)?.status === 'success',
-        ).length;
-        const failedCount = Array.from(state.selected.keys()).filter(
-          (key) => state.detailEntries.get(key)?.status === 'error',
-        ).length;
-        byId('detailsStatus').textContent = successCount
-          ? '所選標案已有查詢結果，已保留在下方。'
-          : failedCount
-            ? '所選案件查詢失敗，請按「重查失敗案件」。'
-            : '請先選擇標案';
-        byId('detailsPanel').scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      }
+    state.selected.clear();
+    state.detailEntries.clear();
+    state.detailTexts = [];
+    saveTodayDetailCache(true);
+    updateDetailsStatusSummary();
+    renderDetailResults();
+    render();
+  }
+
+  function handleDetailsButtonClick() {
+    if (state.detailsLoading) return;
+    const allSelectedSucceeded =
+      state.selected.size > 0 &&
+      Array.from(state.selected.keys()).every(
+        (key) => state.detailEntries.get(key)?.status === 'success',
+      );
+    if (allSelectedSucceeded) {
+      clearAllDetails();
       return;
     }
+    queryDetails();
+  }
 
+  async function queryDetails() {
+    if (state.detailsLoading) return;
+    const selectedItems = Array.from(state.selected.entries());
+    const failedItems = selectedItems.filter(
+      ([key]) => state.detailEntries.get(key)?.status === 'error',
+    );
+    const pendingItems = selectedItems.filter(
+      ([key]) => !state.detailEntries.has(key),
+    );
+    const items = selectedItems.filter(([key]) => {
+      const status = state.detailEntries.get(key)?.status;
+      return !status || status === 'error';
+    });
+    if (!items.length) return;
+
+    state.detailQueryAction =
+      failedItems.length && pendingItems.length
+        ? 'pending'
+        : failedItems.length
+          ? 'retry'
+          : state.detailEntries.size
+            ? 'new'
+            : 'select';
     state.detailsLoading = true;
     setDateControlsDisabled(true);
     items.forEach(([key, item]) => {
@@ -1546,15 +1618,9 @@
       }
     } finally {
       state.detailsLoading = false;
+      state.detailQueryAction = '';
       setDateControlsDisabled(false);
-      const successCount = items.filter(
-        ([key]) => state.detailEntries.get(key)?.status === 'success',
-      ).length;
-      const failedCount = items.filter(
-        ([key]) => state.detailEntries.get(key)?.status === 'error',
-      ).length;
-      byId('detailsStatus').textContent =
-        '查詢完成：成功 ' + successCount + ' 件，失敗 ' + failedCount + ' 件。';
+      updateDetailsStatusSummary();
       renderDetailResults();
       render();
     }
@@ -1679,9 +1745,7 @@
     if (state.detailEntries.size) saveTodayDetailCache();
     render();
   });
-  byId('fetchDetails').addEventListener('click', () => queryDetails(false));
-  byId('queryNewDetails').addEventListener('click', () => queryDetails(false));
-  byId('retryFailedDetails').addEventListener('click', () => queryDetails(true));
+  byId('fetchDetails').addEventListener('click', handleDetailsButtonClick);
   byId('copyDetails').addEventListener('click', copyDetails);
   byId('downloadExcel').addEventListener('click', downloadExcel);
 
@@ -1690,9 +1754,20 @@
   loadGroups();
   renderGroupTabs();
   renderGroupEditor();
-  setupDateControls();
   state.archivePromise = loadArchive();
-  loadDateRange(todayInTaipei(), todayInTaipei());
+  const today = todayInTaipei();
+  const startWithDate = (value) => {
+    const initialDate = normalizeDate(value, today);
+    setupDateControls(initialDate);
+    loadDateRange(initialDate, initialDate);
+  };
+  if (isLocalHost()) {
+    state.archivePromise
+      .then((archive) => startWithDate(archive.to))
+      .catch(() => startWithDate(today));
+  } else {
+    startWithDate(today);
+  }
 
   window.TenderApp = {
     loadCollected(payload) {

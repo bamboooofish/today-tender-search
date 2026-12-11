@@ -508,10 +508,12 @@ input:focus-visible {
   align-items: center;
   gap: 7px;
   color: #31557d;
+  cursor: pointer;
   font-size: 14px;
 }
 .group-enabled input {
   accent-color: #1765c1;
+  cursor: pointer;
 }
 .filter-group-label {
   margin: 10px 0 6px;
@@ -598,6 +600,13 @@ input:focus-visible {
 .button-primary:hover:not(:disabled) {
   background: #1056a8;
 }
+.button-danger {
+  color: #fff;
+  background: #b42318;
+}
+.button-danger:hover:not(:disabled) {
+  background: #912018;
+}
 .button-secondary {
   color: #173453;
   background: #e9eef5;
@@ -632,7 +641,7 @@ th,
 td {
   padding: 11px 10px;
   border-bottom: 1px solid #e8edf3;
-  vertical-align: top;
+  vertical-align: middle;
 }
 tbody tr:nth-child(even) {
   background: #f7f9fc;
