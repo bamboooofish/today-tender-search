@@ -218,14 +218,50 @@
               >
                 清除選取
               </button>
-              <button
-                class="button button-primary"
-                id="downloadExcel"
-                type="button"
-                disabled
-              >
-                下載表格
-              </button>
+              <div class="download-menu" id="downloadMenu">
+                <button
+                  class="button button-primary"
+                  id="downloadExcel"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="downloadOptions"
+                  disabled
+                >
+                  下載表格
+                </button>
+                <div
+                  class="download-options"
+                  id="downloadOptions"
+                  role="group"
+                  aria-label="選擇下載範圍"
+                  hidden
+                >
+                  <button
+                    class="download-option"
+                    type="button"
+                    data-export-mode="all"
+                    disabled
+                  >
+                    全部標案
+                  </button>
+                  <button
+                    class="download-option"
+                    type="button"
+                    data-export-mode="current"
+                    disabled
+                  >
+                    當前標案
+                  </button>
+                  <button
+                    class="download-option"
+                    type="button"
+                    data-export-mode="selected"
+                    disabled
+                  >
+                    選擇標案
+                  </button>
+                </div>
+              </div>
             </div>
             <button
               class="collapse-toggle"

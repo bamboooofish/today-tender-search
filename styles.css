@@ -621,6 +621,45 @@ input:focus-visible {
 .selection-tools {
   justify-content: flex-end;
 }
+.download-menu {
+  position: relative;
+  display: inline-flex;
+}
+.download-options {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  width: 100%;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid #d5dfeb;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgb(23 44 74 / 16%);
+}
+.download-option {
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #173453;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+.download-option:hover:not(:disabled) {
+  color: #1765c1;
+  background: #eaf3ff;
+}
+.download-option:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
 .table-scroll {
   overflow: auto;
 }
