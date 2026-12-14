@@ -667,6 +667,22 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
+  table-layout: fixed;
+}
+.table-select-column {
+  width: 6%;
+}
+.table-date-column {
+  width: 12%;
+}
+.table-type-column {
+  width: 20%;
+}
+.table-agency-column {
+  width: 26%;
+}
+.table-title-column {
+  width: 36%;
 }
 th {
   position: sticky;
@@ -694,18 +710,10 @@ tbody tr:hover {
 tbody tr.is-selected {
   background: #deedff;
 }
-td:nth-child(5) {
-  min-width: 280px;
-}
-td:nth-child(3) {
-  min-width: 150px;
-}
 td:nth-child(2) {
-  min-width: 100px;
   white-space: nowrap;
 }
 .select-column {
-  width: 58px;
   text-align: center;
 }
 .tender-checkbox {
@@ -856,6 +864,10 @@ mark.include-keyword-highlight {
   background: transparent;
   cursor: pointer;
   transition: transform 0.16s ease;
+}
+.back-to-top-left {
+  right: auto;
+  left: max(0px, calc((100vw - 1180px) / 2 - 63px));
 }
 .back-to-top:hover {
   color: #10263f;

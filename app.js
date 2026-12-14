@@ -673,6 +673,46 @@
     return selected ? selected.rows : sets.allRows;
   }
 
+  function currentExportSheet(sets) {
+    const selectedTab = sets.byGroup.find(
+      ({ group }) => group.id === state.activeResultId,
+    );
+    if (state.activeResultId !== 'all' && selectedTab) {
+      return { name: selectedTab.group.name || '查詢組合', rows: selectedTab.rows };
+    }
+
+    const activeGroup = sets.byGroup.find(
+      ({ group }) => group.id === state.activeGroupId,
+    );
+    if (activeGroup) {
+      return { name: activeGroup.group.name || '查詢組合', rows: activeGroup.rows };
+    }
+
+    const group =
+      state.appliedGroups.find((entry) => entry.id === state.activeGroupId) ||
+      state.groups.find((entry) => entry.id === state.activeGroupId);
+    return {
+      name: group?.name || '全部標案',
+      rows: group ? rowsForGroup(group) : sets.allRows,
+    };
+  }
+
+  function updateDownloadOptions(sets) {
+    const current = currentExportSheet(sets);
+    const allOption = document.querySelector('[data-export-mode="all"]');
+    const currentOption = document.querySelector(
+      '[data-export-mode="current"]',
+    );
+    const selectedOption = document.querySelector(
+      '[data-export-mode="selected"]',
+    );
+    allOption.disabled = sets.allRows.length === 0;
+    currentOption.disabled = current.rows.length === 0;
+    selectedOption.disabled = state.selected.size === 0;
+    byId('downloadExcel').disabled =
+      allOption.disabled && currentOption.disabled && selectedOption.disabled;
+  }
+
   function renderResultTabs(sets) {
     const host = byId('resultTabs');
     host.replaceChildren();
@@ -928,7 +968,7 @@
       state.selected.size +
       ' 件';
     updateDetailActions();
-    byId('downloadExcel').disabled = rows.length === 0;
+    updateDownloadOptions(sets);
     byId('emptyList').hidden = rows.length > 0;
     byId('emptyList').classList.toggle('is-loading', state.dateLoading);
 
@@ -1654,14 +1694,7 @@
     }, 1800);
   }
 
-  function downloadExcel() {
-    const rows = visibleRows();
-    if (!rows.length) return;
-    if (!window.XLSX) {
-      window.alert('元件尚未載入，請重新整理後再試');
-      return;
-    }
-
+  function excelWorksheet(rows) {
     const values = [
       ['公告日期', '公告類型', '機關名稱', '標案名稱', '標案案號'],
       ...rows.map((item) => [
@@ -1680,14 +1713,101 @@
       { wch: 60 },
       { wch: 20 },
     ];
+    return worksheet;
+  }
+
+  function uniqueSheetName(name, usedNames) {
+    const base =
+      normalize(name)
+        .replace(/\\/g, ' ')
+        .replace(/[\/:*?\[\]]/g, ' ')
+        .trim()
+        .slice(0, 31) || '標案資料';
+    let candidate = base;
+    let suffixNumber = 2;
+    while (usedNames.has(candidate.toLocaleLowerCase())) {
+      const suffix = ' (' + suffixNumber + ')';
+      candidate = base.slice(0, 31 - suffix.length) + suffix;
+      suffixNumber += 1;
+    }
+    usedNames.add(candidate.toLocaleLowerCase());
+    return candidate;
+  }
+
+  function exportSheetsForMode(mode, sets) {
+    if (mode === 'all') {
+      return [
+        { name: '全部結果', rows: sets.allRows },
+        ...sets.byGroup.map(({ group, rows }) => ({
+          name: group.name || '查詢組合',
+          rows,
+        })),
+      ];
+    }
+    if (mode === 'current') return [currentExportSheet(sets)];
+    if (mode === 'selected') {
+      return [{ name: '選擇標案', rows: Array.from(state.selected.values()) }];
+    }
+    return [];
+  }
+
+  function downloadExcel(mode) {
+    const sheets = exportSheetsForMode(mode, resultSets());
+    if (!sheets.length || !sheets.some((sheet) => sheet.rows.length)) return;
+    if (!window.XLSX) {
+      window.alert('元件尚未載入，請重新整理後再試');
+      return;
+    }
+
     const workbook = window.XLSX.utils.book_new();
-    window.XLSX.utils.book_append_sheet(workbook, worksheet, '篩選標案');
+    const usedNames = new Set();
+    sheets.forEach((sheet) => {
+      window.XLSX.utils.book_append_sheet(
+        workbook,
+        excelWorksheet(sheet.rows),
+        uniqueSheetName(sheet.name, usedNames),
+      );
+    });
     const date =
       state.date === state.dateTo
         ? (state.date || todayInTaipei()).replace(/-/g, '')
         : state.date.replace(/-/g, '') + '-' + state.dateTo.replace(/-/g, '');
-    window.XLSX.writeFile(workbook, '篩選標案_' + date + '.xlsx', {
+    const filenamePrefix =
+      mode === 'all'
+        ? '全部標案'
+        : mode === 'current'
+          ? '當前標案'
+          : '選擇標案';
+    window.XLSX.writeFile(workbook, filenamePrefix + '_' + date + '.xlsx', {
       compression: true,
+    });
+  }
+
+  function setDownloadOptionsOpen(open) {
+    byId('downloadOptions').hidden = !open;
+    byId('downloadExcel').setAttribute('aria-expanded', String(open));
+  }
+
+  function setupDownloadMenu() {
+    const menu = byId('downloadMenu');
+    const trigger = byId('downloadExcel');
+    trigger.addEventListener('click', () => {
+      setDownloadOptionsOpen(byId('downloadOptions').hidden);
+    });
+    document.querySelectorAll('[data-export-mode]').forEach((button) => {
+      button.addEventListener('click', () => {
+        setDownloadOptionsOpen(false);
+        downloadExcel(button.dataset.exportMode);
+      });
+    });
+    document.addEventListener('click', (event) => {
+      if (!menu.contains(event.target)) setDownloadOptionsOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !byId('downloadOptions').hidden) {
+        setDownloadOptionsOpen(false);
+        trigger.focus();
+      }
     });
   }
 
@@ -1710,15 +1830,22 @@
   }
 
   function setupBackToTop() {
-    const button = byId('backToTop');
+    const buttons = Array.from(document.querySelectorAll('.back-to-top'));
     const updateVisibility = () => {
-      button.hidden = window.scrollY < 320;
+      buttons.forEach((button) => {
+        button.hidden = window.scrollY < 320;
+      });
     };
-    button.addEventListener('click', () => {
-      const reduceMotion = window.matchMedia(
-        '(prefers-reduced-motion: reduce)',
-      ).matches;
-      window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => {
+        const reduceMotion = window.matchMedia(
+          '(prefers-reduced-motion: reduce)',
+        ).matches;
+        window.scrollTo({
+          top: 0,
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+      });
     });
     window.addEventListener('scroll', updateVisibility, { passive: true });
     updateVisibility();
@@ -1747,7 +1874,7 @@
   });
   byId('fetchDetails').addEventListener('click', handleDetailsButtonClick);
   byId('copyDetails').addEventListener('click', copyDetails);
-  byId('downloadExcel').addEventListener('click', downloadExcel);
+  setupDownloadMenu();
 
   setupCollapsibleSections();
   setupBackToTop();

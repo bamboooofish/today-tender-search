@@ -284,6 +284,13 @@
           ></div>
           <div class="table-scroll">
             <table>
+              <colgroup>
+                <col class="table-select-column" />
+                <col class="table-date-column" />
+                <col class="table-type-column" />
+                <col class="table-agency-column" />
+                <col class="table-title-column" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col" class="select-column">選取</th>
@@ -369,6 +376,19 @@
     <button
       id="backToTop"
       class="back-to-top"
+      type="button"
+      aria-label="回到最上方"
+      title="回到最上方"
+      hidden
+    >
+      <svg aria-hidden="true" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="23" />
+        <path d="M12 12h24M24 36V20M15 29l9-9 9 9" />
+      </svg>
+    </button>
+    <button
+      id="backToTopLeft"
+      class="back-to-top back-to-top-left"
       type="button"
       aria-label="回到最上方"
       title="回到最上方"
