@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
-  "collected_at": "2026-12-14T14:00:14+08:00",
+  "collected_at": "2026-12-14T14:21:57+08:00",
   "status": "success",
   "items": [
     {
@@ -13264,5 +13264,5 @@
       "filename": "ttd-71423882"
     }
   ],
-  "source": "https://pcc-api.openfun.app/api/listbydate?date=20261214"
+  "source": "https://script.google.com/macros/s/AKfycbz7lV7tuMMZNmATiEnY5RCfD3Tl6z0ePGUWmkNZTSQhqvoYSlk2EzM1hFaFJ6crPaHV/exec?action=listbydate"
 }
