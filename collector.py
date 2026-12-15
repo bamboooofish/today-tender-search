@@ -7,8 +7,7 @@ import requests
 
 # Keep this deployment URL in sync with APPS_SCRIPT_URL in app.js.
 APPS_SCRIPT_URL = (
-    "https://script.google.com/macros/s/"
-    "AKfycbz7lV7tuMMZNmATiEnY5RCfD3Tl6z0ePGUWmkNZTSQhqvoYSlk2EzM1hFaFJ6crPaHV/exec"
+    "https://script.google.com/macros/s/AKfycbyOjFn6qnhOF3QmmEvJj376aZMJb9XzcmQwrHz6q_LMo9WlZPZ9HDmmJFhXi19fyABp/exec"
 )
 TENDER_LIST_API_URL = APPS_SCRIPT_URL + "?action=listbydate"
 TAIPEI_TZ = timezone(timedelta(hours=8))

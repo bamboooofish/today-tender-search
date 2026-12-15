@@ -3,7 +3,7 @@
 (() => {
   // Set this to the deployed Apps Script Web App URL ending in /exec.
   const APPS_SCRIPT_URL =
-    'https://script.google.com/macros/s/AKfycbz7lV7tuMMZNmATiEnY5RCfD3Tl6z0ePGUWmkNZTSQhqvoYSlk2EzM1hFaFJ6crPaHV/exec';
+    'https://script.google.com/macros/s/AKfycbyOjFn6qnhOF3QmmEvJj376aZMJb9XzcmQwrHz6q_LMo9WlZPZ9HDmmJFhXi19fyABp/exec';
   const DETAIL_CACHE_STORAGE_KEY = 'tender_detail_cache_v1';
   const GROUP_STORAGE_KEY = 'tender_filter_groups_v2';
   const ALLOWED_ANNOUNCEMENT_TYPES = new Set([
@@ -64,9 +64,7 @@
   }
 
   function isLocalHost() {
-    return ['127.0.0.1', 'localhost', '::1'].includes(
-      window.location.hostname,
-    );
+    return ['127.0.0.1', 'localhost', '::1'].includes(window.location.hostname);
   }
 
   function shiftDate(value, days) {
@@ -125,6 +123,12 @@
       .trim();
   }
 
+  function errorMessage(error) {
+    const message =
+      error && error.message ? error.message : String(error || '未知錯誤');
+    return normalize(message).slice(0, 500) || '未提供錯誤訊息';
+  }
+
   function splitTerms(value) {
     return normalize(value)
       .split(/[,\uFF0C\u3001;\uFF1B\n\r]+/)
@@ -160,6 +164,7 @@
         item: entry.item,
         status: entry.status,
         fields: entry.fields,
+        error: isLocalHost() ? entry.error || '' : '',
         selected: state.selected.has(key),
       }));
     try {
@@ -194,6 +199,10 @@
           item: saved.item,
           status: saved.status,
           fields: saved.fields || null,
+          error:
+            isLocalHost() && typeof saved.error === 'string'
+              ? saved.error
+              : '',
         });
         if (saved.selected !== false) {
           state.selected.set(key, saved.item);
@@ -678,14 +687,20 @@
       ({ group }) => group.id === state.activeResultId,
     );
     if (state.activeResultId !== 'all' && selectedTab) {
-      return { name: selectedTab.group.name || '查詢組合', rows: selectedTab.rows };
+      return {
+        name: selectedTab.group.name || '查詢組合',
+        rows: selectedTab.rows,
+      };
     }
 
     const activeGroup = sets.byGroup.find(
       ({ group }) => group.id === state.activeGroupId,
     );
     if (activeGroup) {
-      return { name: activeGroup.group.name || '查詢組合', rows: activeGroup.rows };
+      return {
+        name: activeGroup.group.name || '查詢組合',
+        rows: activeGroup.rows,
+      };
     }
 
     const group =
@@ -848,7 +863,8 @@
       byId(id).max = today;
       byId(id).value = selectedDate;
     });
-    state.dateMode = isLocalHost() && selectedDate !== today ? 'custom' : 'today';
+    state.dateMode =
+      isLocalHost() && selectedDate !== today ? 'custom' : 'today';
     document.querySelectorAll('[data-date-mode]').forEach((button) => {
       const active = button.dataset.dateMode === state.dateMode;
       button.classList.toggle('is-active', active);
@@ -1059,9 +1075,7 @@
     if (state.detailsLoading) return;
     const today = todayInTaipei();
     const rollingOldest = shiftDate(today, -13);
-    const customOldest = isLocalHost()
-      ? byId('dateFrom').min
-      : rollingOldest;
+    const customOldest = isLocalHost() ? byId('dateFrom').min : rollingOldest;
     let from;
     let to;
 
@@ -1156,15 +1170,26 @@
         settled = true;
         cleanup();
         if (payload && payload.error) {
-          reject(new Error(payload.error));
+          reject(new Error('Apps Script ' + action + ' 回報錯誤：' + payload.error));
+          return;
+        }
+        if (!payload || typeof payload !== 'object') {
+          reject(new Error('Apps Script ' + action + ' 回傳空白或無效資料'));
           return;
         }
         resolve(payload);
       };
       script.onerror = () =>
-        fail(new Error('無法連線到，請確認部署網址和存取權限'));
+        fail(
+          new Error(
+            'Apps Script ' +
+              action +
+              ' 無法載入回應；可能是網路問題、瀏覽器擴充功能攔截或部署存取權限。可用無痕視窗或其他瀏覽器測試',
+          ),
+        );
       timeoutId = window.setTimeout(
-        () => fail(new Error('回應逾時，請稍後再試')),
+        () =>
+          fail(new Error('Apps Script ' + action + ' 回應逾時（240 秒）')),
         240000,
       );
       script.src = endpoint.toString();
@@ -1392,7 +1417,9 @@
 
   function detailLocationText(fields) {
     if (!fields.location) return '';
-    return fields.location + (fields.locationIsAgencyAddress ? ' (機關地址)' : '');
+    return (
+      fields.location + (fields.locationIsAgencyAddress ? ' (機關地址)' : '')
+    );
   }
 
   function formatDetails(fields) {
@@ -1505,7 +1532,12 @@
       headingRow.className = 'detail-card-heading';
       const heading = document.createElement('h3');
       heading.textContent =
-        index + 1 + '. ' + normalize(entry.item.title) + '｜' + normalize(entry.item.id);
+        index +
+        1 +
+        '. ' +
+        normalize(entry.item.title) +
+        '｜' +
+        normalize(entry.item.id);
       const removeButton = document.createElement('button');
       removeButton.type = 'button';
       removeButton.className = 'detail-remove';
@@ -1532,7 +1564,11 @@
       if (entry.status === 'loading') {
         status.textContent = '正在查詢…';
       } else if (entry.status === 'error') {
-        status.textContent = '此標案詳細資料暫時無法載入，請稍後再試';
+        status.textContent = isLocalHost()
+          ? entry.error
+            ? '查詢失敗：' + entry.error
+            : '上次查詢失敗，但沒有保存錯誤原因；請重新查詢以取得原因'
+          : '此標案詳細資料暫時無法載入，請稍後再試';
         status.classList.add('status-error');
         pre.textContent = normalize(entry.item.agency);
       } else {
@@ -1634,19 +1670,24 @@
       for (const [key, item] of items) {
         const entry = state.detailEntries.get(key);
         if (!entry || !state.selected.has(key)) continue;
+        let stage = '搜尋公告資料';
         try {
           const apiRecord = await findApiRecord(item);
           if (!apiRecord) {
-            throw new Error('找不到此標案的公告資料');
+            throw new Error('API 有回應，但找不到相符的標案公告');
           }
+          stage = '取得標案詳細資料';
           const fields = await loadDetailsFor(item, apiRecord);
           if (state.detailEntries.get(key) !== entry) continue;
           entry.status = 'success';
           entry.fields = fields;
           saveTodayDetailCache();
-        } catch (_) {
+        } catch (error) {
           if (state.detailEntries.get(key) === entry) {
             entry.status = 'error';
+            entry.error = isLocalHost()
+              ? stage + '失敗：' + errorMessage(error)
+              : '';
             saveTodayDetailCache();
           }
         }
