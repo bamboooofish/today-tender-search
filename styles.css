@@ -639,6 +639,14 @@ input:focus-visible {
   background: #fff;
   box-shadow: 0 8px 22px rgb(23 44 74 / 16%);
 }
+.download-options::before {
+  position: absolute;
+  top: -7px;
+  right: 0;
+  left: 0;
+  height: 7px;
+  content: "";
+}
 .download-option {
   min-height: 36px;
   padding: 8px 10px;

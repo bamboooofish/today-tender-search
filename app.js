@@ -1832,8 +1832,25 @@
   function setupDownloadMenu() {
     const menu = byId('downloadMenu');
     const trigger = byId('downloadExcel');
-    trigger.addEventListener('click', () => {
-      setDownloadOptionsOpen(byId('downloadOptions').hidden);
+    const options = byId('downloadOptions');
+    menu.addEventListener('pointerenter', (event) => {
+      if (event.pointerType !== 'touch' && !trigger.disabled) {
+        setDownloadOptionsOpen(true);
+      }
+    });
+    menu.addEventListener('pointerleave', (event) => {
+      if (
+        event.pointerType !== 'touch' &&
+        !menu.contains(document.activeElement)
+      ) {
+        setDownloadOptionsOpen(false);
+      }
+    });
+    trigger.addEventListener('click', (event) => {
+      const hoverPointerClick =
+        event.detail > 0 &&
+        window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      setDownloadOptionsOpen(hoverPointerClick ? true : options.hidden);
     });
     document.querySelectorAll('[data-export-mode]').forEach((button) => {
       button.addEventListener('click', () => {
